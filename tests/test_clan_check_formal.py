@@ -175,6 +175,35 @@ class ClanCheckFormalTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(current["response_due_at"])
         self.assertFalse(await publish_one(bot))
 
+    async def test_known_unreachable_dm_gets_one_neutral_fallback(self):
+        from aiogram.exceptions import TelegramBadRequest
+        from aiogram.methods import SendMessage
+
+        await self._verify()
+        error=TelegramBadRequest(
+            method=SendMessage(chat_id=42,text="message"),
+            message="Bad Request: chat not found",
+        )
+        bot=SimpleNamespace(
+            get_me=AsyncMock(return_value=SimpleNamespace(username="JRFoxyTestBot")),
+            send_message=AsyncMock(side_effect=[
+                error,SimpleNamespace(message_id=81),
+            ]),
+        )
+        self.assertTrue(await publish_one(bot))
+        note=await formal.notice(self.case_id)
+        self.assertEqual(note["delivery_state"],"unreachable")
+        self.assertEqual(note["fallback_state"],"pending")
+        self.assertIsNone(note["response_due_at"])
+        self.assertTrue(await publish_one(bot))
+        note=await formal.notice(self.case_id)
+        self.assertEqual(note["fallback_state"],"sent")
+        self.assertEqual(bot.send_message.await_count,2)
+        self.assertFalse(await publish_one(bot))
+        fallback_text=bot.send_message.await_args_list[1].args[1]
+        self.assertNotIn("неактивності",fallback_text.lower())
+        self.assertNotIn("14",fallback_text)
+
     async def test_admin_documented_receipt_requires_admin_role_and_evidence(self):
         await self._verify()
         with self.assertRaises(ClanCheckError):
