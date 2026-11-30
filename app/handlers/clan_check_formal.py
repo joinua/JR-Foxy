@@ -18,6 +18,7 @@ from aiogram.types import (
 from app.core.access import get_effective_admin_level
 from app.core.bot import bot
 from app.dao import clan_check_formal as formal
+from app.dao import clan_check_admin as approvals
 from app.dao import clan_check_responses as responses
 from app.dao.clan_check import ClanCheckError, KYIV_TZ
 from app.handlers.clan_check_responses import show_own_return_menu
@@ -78,6 +79,15 @@ def _admin_buttons(case: dict, notice: dict | None, level: int) -> InlineKeyboar
         rows.append([InlineKeyboardButton(
             text="📨 Підтвердити фактичний контакт з гравцем",
             callback_data=f"ccf:external:{case_id}",
+        )])
+    if level >= 2 and state in (
+        "preventive_recheck", "formal_notice_pending",
+        "formal_waiting_response", "formal_review",
+        "formal_recheck_required", "formal_warn_awaits_manual_action", "monitoring",
+    ):
+        rows.append([InlineKeyboardButton(
+            text="🎮 Фактично повернувся в CODM — перевірено",
+            callback_data=f"ccf:verify_return:{case_id}",
         )])
     if state == "formal_review" and level >= 3:
         for decision, label in DECISION_LABELS.items():
@@ -176,23 +186,22 @@ async def show_own_formal_notice(message: Message, case_id: int) -> None:
     if not message.from_user or not _private(message.chat):
         await message.answer("🔐 Відкрий повідомлення приватно в JR-Foxy.")
         return
-    note = await formal.notice(case_id)
-    case = await responses.get_case_for_admin(case_id, message.from_user.id, 4)
-    if not note or not case or int(case["user_id"]) != message.from_user.id:
+    case = await formal.own_notice(case_id, message.from_user.id)
+    if not case:
         await message.answer("Це офіційне звернення недоступне твоєму акаунту.")
         return
     if case["closed_at"] is not None:
         await message.answer("Цю справу вже завершено.")
         return
-    if note["response_received_at"] is not None:
+    if case["response_received_at"] is not None:
         await message.answer("✅ Твою відповідь уже отримано, вона на розгляді.")
         return
     if case["state"] not in ("formal_notice_pending", "formal_waiting_response"):
         await message.answer("Це звернення вже передано на інший етап перевірки.")
         return
     text = official_text(case_id)
-    if note["acknowledged_at"] is not None:
-        text += f"\n\n📅 Строк твоєї відповіді: {_date(note['response_due_at'])} (Київ)."
+    if case["acknowledged_at"] is not None:
+        text += f"\n\n📅 Строк твоєї відповіді: {_date(case['response_due_at'])} (Київ)."
     await message.answer(text,parse_mode="HTML",reply_markup=official_keyboard(case_id))
 
 
@@ -208,9 +217,8 @@ async def formal_actions(query: CallbackQuery, state: FSMContext) -> None:
     action, case_id = parts[1], int(parts[2])
     user_id = query.from_user.id
     if action in ("ack","answer"):
-        note = await formal.notice(case_id)
-        case = await responses.get_case_for_admin(case_id,user_id,4)
-        if not note or not case or case["user_id"] != user_id:
+        case = await formal.own_notice(case_id,user_id)
+        if not case:
             await query.answer("Це не твоє звернення.",show_alert=True)
             return
         try:
@@ -243,6 +251,30 @@ async def formal_actions(query: CallbackQuery, state: FSMContext) -> None:
         elif action == "take":
             await formal.assign(case_id,user_id,level,user_id,level)
             await query.message.answer("✅ Справу взято на контроль.")
+        elif action == "verify_return":
+            await query.message.answer(
+                "🎮 Чи підтверджуєш ТІЛЬКИ після фактичної перевірки в COD Mobile, "
+                "що гравець повернувся? Це закриє справу, але не видалить історію.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(
+                        text="✅ Так, я перевірив(-ла) CODM",
+                        callback_data=f"ccf:confirm_return:{case_id}",
+                    )
+                ]]),
+            )
+        elif action == "confirm_return":
+            closed = await approvals.confirm_codm_return(case_id,user_id,level)
+            await query.message.answer(
+                "✅ Реальне повернення підтверджено: справу закрито без WARN."
+            )
+            try:
+                await bot.send_message(
+                    int(closed["user_id"]),
+                    "🎮 Joker Recon: адміністрація підтвердила твоє повернення до CODM. "
+                    "Справу про неактивність закрито."
+                )
+            except TelegramAPIError:
+                logger.warning("Could not send ClanCheck return confirmation")
         elif action == "verify":
             if case["state"]!="preventive_recheck":
                 raise ClanCheckError("Ця справа вже не очікує повторної перевірки.")
@@ -368,7 +400,7 @@ async def save_formal_action(message: Message,state: FSMContext) -> None:
         elif current==FormalForm.external_receipt.state:
             await formal.acknowledge(
                 case_id,message.from_user.id,method="admin_confirmed",
-                by_admin=True,evidence=reason,
+                by_admin=True,actor_level=level,evidence=reason,
             )
             text=(
                 "✅ Реальне отримання зафіксовано. Офіційний семиденний "
