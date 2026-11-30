@@ -21,7 +21,7 @@ from app.dao import clan_check_formal as formal
 from app.dao import clan_check_admin as approvals
 from app.dao import clan_check_responses as responses
 from app.dao.clan_check import ClanCheckError, KYIV_TZ
-from app.handlers.clan_check_responses import show_own_return_menu
+from app.handlers.clan_check_responses import _own_keyboard
 from app.services.clan_check_formal import official_keyboard, official_text
 
 router = Router()
@@ -230,7 +230,11 @@ async def formal_actions(query: CallbackQuery, state: FSMContext) -> None:
                     "Це не попередження і не автоматична санкція."
                 )
             else:
-                await show_own_return_menu(query.message,case["source_check_id"])
+                await query.message.answer(
+                    "🦊 Обери відповідь на офіційне звернення. "
+                    "Інформація буде доступна тільки уповноваженій адміністрації.",
+                    reply_markup=_own_keyboard(int(case["source_check_id"])),
+                )
         except ClanCheckError as exc:
             await query.answer(f"⚠️ {exc}",show_alert=True)
             return
