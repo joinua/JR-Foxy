@@ -7,7 +7,7 @@ from html import escape
 from math import ceil
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -270,7 +270,7 @@ async def clancheck_callback(query: CallbackQuery, state: FSMContext) -> None:
                     await checks.record_telegram_status(
                         check_id, int(member["user_id"]), status, query.from_user.id
                     )
-                except (TelegramBadRequest, checks.ClanCheckError):
+                except (TelegramAPIError, checks.ClanCheckError):
                     # Unknown is not proof that the user left the chat.
                     continue
             await _show_menu(query, check_id, page)
