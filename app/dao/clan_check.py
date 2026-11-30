@@ -456,6 +456,19 @@ async def finish_check(check_id: int, actor_id: int, *, now: int | None = None) 
             # The initial invitation and the open episode are committed atomically.
             from app.dao.clan_check_responses import create_preventive_cases
             await create_preventive_cases(db, check_id, moment)
+            cur = await db.execute(
+                """SELECT COUNT(*) FROM clan_absence_cases
+                   WHERE source_check_id=? AND state='preventive' AND closed_at IS NULL""",
+                (check_id,),
+            )
+            newly_unanswered = int((await cur.fetchone())[0])
+            if not newly_unanswered:
+                notification = "not_needed"
+                await db.execute(
+                    "UPDATE clan_checks SET notification_status='not_needed' WHERE id=?",
+                    (check_id,),
+                )
+        if notification == "pending":
             await db.execute(
                 """INSERT OR IGNORE INTO clan_check_outbox
                    (check_id,kind,created_at,updated_at)
