@@ -25,6 +25,10 @@ def _ts_at_10(timestamp: int) -> int:
 
 async def ensure_schema(db: aiosqlite.Connection) -> None:
     """Add fields on deployments that may already contain staged check tables."""
+    task_cols = await db.execute("PRAGMA table_info(clan_check_tasks)")
+    task_fields = {row[1] for row in await task_cols.fetchall()}
+    if "claimed_at" not in task_fields:
+        await db.execute("ALTER TABLE clan_check_tasks ADD COLUMN claimed_at INTEGER")
     cur = await db.execute("PRAGMA table_info(clan_absence_cases)")
     fields = {row[1] for row in await cur.fetchall()}
     for name, definition in {
@@ -356,8 +360,8 @@ async def claim_due_task(*, now: int | None = None) -> dict | None:
             await db.commit()
             return None
         await db.execute(
-            "UPDATE clan_check_tasks SET status='sending' WHERE id=? AND status='pending'",
-            (task["id"],),
+            "UPDATE clan_check_tasks SET status='sending',claimed_at=? WHERE id=? AND status='pending'",
+            (moment, task["id"]),
         )
         await db.commit()
         return dict(task)
@@ -369,7 +373,7 @@ async def mark_task_result(task_id: int, *, uncertain: bool = False,
     async with aiosqlite.connect(core_db.DB_PATH) as db:
         cur = await db.execute(
             """
-            UPDATE clan_check_tasks SET status=?,closed_at=?
+            UPDATE clan_check_tasks SET status=?,closed_at=?,claimed_at=NULL
             WHERE id=? AND status='sending'
             """,
             ("uncertain" if uncertain else "done", moment, task_id),
@@ -386,12 +390,9 @@ async def recover_abandoned_tasks(*, older_than: int = 300,
     async with aiosqlite.connect(core_db.DB_PATH) as db:
         cur = await db.execute(
             """
-            UPDATE clan_check_tasks SET status='uncertain',closed_at=?
-            WHERE id IN (
-                SELECT t.id FROM clan_check_tasks t
-                WHERE t.status='sending'
-                  AND t.due_at <= ?
-            )
+            UPDATE clan_check_tasks SET status='uncertain',closed_at=?,claimed_at=NULL
+            WHERE status='sending'
+              AND claimed_at IS NOT NULL AND claimed_at<=?
             """,
             (moment, moment - older_than),
         )
