@@ -19,6 +19,7 @@ os.environ.setdefault("FAMILY_CHAT_ID", "-300")
 
 from app.core import db
 from app.dao import clan_check as checks
+from app.dao import profile_dao
 
 
 class ClanCheckFoundationTests(unittest.IsolatedAsyncioTestCase):
@@ -27,6 +28,8 @@ class ClanCheckFoundationTests(unittest.IsolatedAsyncioTestCase):
         self.path = Path(self.tmp.name) / "clan-check.sqlite3"
         self.patch_path = patch.object(db, "DB_PATH", self.path)
         self.patch_path.start()
+        self.profile_patch = patch.object(profile_dao, "DB_PATH", self.path)
+        self.profile_patch.start()
         await db.init_db()
         async with aiosqlite.connect(self.path) as conn:
             for user_id, nickname in ((101, "JRঐAlpha"), (102, "JRঐBravo"), (103, None)):
@@ -41,6 +44,7 @@ class ClanCheckFoundationTests(unittest.IsolatedAsyncioTestCase):
             await conn.commit()
 
     async def asyncTearDown(self):
+        self.profile_patch.stop()
         self.patch_path.stop()
         self.tmp.cleanup()
 
