@@ -28,6 +28,7 @@ _TASK_LABELS = {
     "approved_contact_escalation_7d": "Контакт не підтверджено через 7 днів — передати лідеру",
     "verify_recheck_24h": "Потрібна повторна перевірка повернення у CODM (24 години)",
     "verify_recheck_72h": "Потрібна повторна перевірка повернення у CODM (72 години)",
+    "manual_recheck_72h": "Понад 14 днів не підтверджено: повторити ручну перевірку CODM",
     "formal_contact_24h": "Офіційне повідомлення не підтверджено через 24 години: зв'язатися з учасником",
     "formal_contact_72h": "Офіційне повідомлення не підтверджено через 72 години: ескалація",
     "formal_response_due": "Сім днів від підтвердженого отримання минули: потрібен ручний розгляд",
@@ -56,6 +57,8 @@ def _still_applicable(ctx: dict) -> bool:
                      or ctx["last_contact_at"] < ctx["next_contact_at"]))
     if task.startswith("verify_recheck_"):
         return state == "return_recheck_pending"
+    if task=="manual_recheck_72h":
+        return state=="preventive_recheck"
     if task.startswith("formal_contact_"):
         return state == "formal_notice_pending"
     if task == "formal_response_due":
