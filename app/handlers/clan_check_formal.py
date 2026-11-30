@@ -75,6 +75,11 @@ def _admin_buttons(case: dict, notice: dict | None, level: int) -> InlineKeyboar
             text="🔎 Підтвердити понад 14 днів (за доказами)",
             callback_data=f"ccf:verify:{case_id}",
         )])
+    if state == "preventive_recheck" and level >= 2:
+        rows.append([InlineKeyboardButton(
+            text="⏳ Понад 14 днів не доведено — перевірити через 72 год",
+            callback_data=f"ccf:defer:{case_id}",
+        )])
     if state == "formal_notice_pending" and level >= 2:
         rows.append([InlineKeyboardButton(
             text="📨 Підтвердити фактичний контакт з гравцем",
@@ -279,6 +284,12 @@ async def formal_actions(query: CallbackQuery, state: FSMContext) -> None:
                 )
             except TelegramAPIError:
                 logger.warning("Could not send ClanCheck return confirmation")
+        elif action == "defer":
+            await formal.defer_unverified_inactivity(case_id,user_id,level)
+            await query.message.answer(
+                "⏳ Даних недостатньо для офіційного звернення. "
+                "Заплановано повторну перевірку CODM через 72 години. WARN не створено."
+            )
         elif action == "verify":
             if case["state"]!="preventive_recheck":
                 raise ClanCheckError("Ця справа вже не очікує повторної перевірки.")
