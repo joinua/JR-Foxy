@@ -36,6 +36,7 @@ async def ensure_schema(db: aiosqlite.Connection) -> None:
         "reviewed_at": "INTEGER",
         "reviewed_by": "INTEGER",
         "last_contact_at": "INTEGER",
+        "task_epoch": "INTEGER NOT NULL DEFAULT 0",
     }.items():
         if name not in fields:
             await db.execute(
@@ -56,7 +57,7 @@ async def _schedule(db: aiosqlite.Connection, case_id: int,
 
 
 async def schedule_review_tasks(db: aiosqlite.Connection, case_id: int,
-                                *, now: int) -> None:
+                                *, now: int, epoch: int) -> None:
     """Called in the same transaction as the participant's updated response."""
     await db.execute(
         """
@@ -68,7 +69,7 @@ async def schedule_review_tasks(db: aiosqlite.Connection, case_id: int,
     for hours in (24, 72):
         await _schedule(
             db, case_id, f"review_{hours}h", now + hours * 3600,
-            key=f"case:{case_id}:review:{now}:{hours}", now=now,
+            key=f"case:{case_id}:review:{epoch}:{hours}", now=now,
         )
 
 
@@ -144,7 +145,8 @@ async def approve_return_date(
             """
             UPDATE clan_absence_cases SET state='approved_absence',
               approved_return_at=?,next_contact_at=?,approved_by=?,
-              reviewed_by=?,reviewed_at=?,updated_at=?
+              reviewed_by=?,reviewed_at=?,updated_at=?,
+              task_epoch=task_epoch+1
             WHERE id=?
             """,
             (requested, due, actor_id, actor_id, moment, moment, case_id),
@@ -154,7 +156,7 @@ async def approve_return_date(
                              ("approved_return_followup_72h", 3 * DAY)):
             await _schedule(
                 db, case_id, name, due + offset,
-                key=f"case:{case_id}:return:{requested}:{name}", now=moment,
+                key=f"case:{case_id}:return:{int(row['task_epoch'])+1}:{name}", now=moment,
             )
         await db.execute(
             """
@@ -191,7 +193,8 @@ async def approve_reason(
             """
             UPDATE clan_absence_cases SET state='approved_absence',
               approved_return_at=NULL, next_contact_at=?,approved_by=?,
-              reviewed_by=?,reviewed_at=?,updated_at=?
+              reviewed_by=?,reviewed_at=?,updated_at=?,
+              task_epoch=task_epoch+1
             WHERE id=?
             """,
             (due, actor_id, actor_id, moment, moment, case_id),
@@ -201,7 +204,7 @@ async def approve_reason(
                              ("approved_contact_escalation_7d", 7 * DAY)):
             await _schedule(
                 db, case_id, name, due + offset,
-                key=f"case:{case_id}:contact:{due}:{name}", now=moment,
+                key=f"case:{case_id}:contact:{int(row['task_epoch'])+1}:{name}", now=moment,
             )
         await db.execute(
             """
@@ -270,13 +273,13 @@ async def request_codm_recheck(
             raise ClanCheckError("Спочатку потрібне повідомлення учасника про повернення.")
         await _close_pending_tasks(db, case_id, moment)
         await db.execute(
-            "UPDATE clan_absence_cases SET state='return_recheck_pending',updated_at=? WHERE id=?",
+            "UPDATE clan_absence_cases SET state='return_recheck_pending',updated_at=?,task_epoch=task_epoch+1 WHERE id=?",
             (moment, case_id),
         )
         for hours in (24, 72):
             await _schedule(
                 db, case_id, f"verify_recheck_{hours}h", moment + hours * 3600,
-                key=f"case:{case_id}:verify:{moment}:{hours}", now=moment,
+                key=f"case:{case_id}:verify:{int(row['task_epoch'])+1}:{hours}", now=moment,
             )
         await db.execute(
             """
