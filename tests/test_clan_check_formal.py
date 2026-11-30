@@ -104,6 +104,28 @@ class ClanCheckFormalTests(unittest.IsolatedAsyncioTestCase):
                 "Підтверджено вручну у CODM",now=self.moment,
             )
 
+    async def test_insufficient_evidence_recheck_is_deduplicated(self):
+        await admin.promote_preventive_recheck(self.case_id,now=self.moment)
+        pending=await formal.defer_unverified_inactivity(
+            self.case_id,2,2,now=self.moment,
+        )
+        self.assertEqual(pending["state"],"preventive_recheck")
+        with self.assertRaises(ClanCheckError):
+            await formal.defer_unverified_inactivity(
+                self.case_id,2,2,now=self.moment,
+            )
+        async with aiosqlite.connect(self.path) as conn:
+            cur=await conn.execute(
+                """
+                SELECT COUNT(*) FROM clan_check_tasks
+                WHERE case_id=? AND task_type='manual_recheck_72h'
+                  AND status='pending'
+                """,
+                (self.case_id,),
+            )
+            self.assertEqual((await cur.fetchone())[0],1)
+        self.assertIsNone(await formal.notice(self.case_id))
+
     async def test_sent_not_read_and_member_ack_starts_separate_seven_days(self):
         await self._verify()
         outgoing=await formal.claim_delivery(now=self.moment)
