@@ -12,6 +12,7 @@ from aiogram.exceptions import TelegramForbiddenError
 
 from app.core.config import ADMIN_LOG_CHAT_ID
 from app.dao import clan_check_admin as dao
+from app.dao import clan_check_formal as formal
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,12 @@ _TASK_LABELS = {
     "approved_contact_escalation_7d": "Контакт не підтверджено через 7 днів — передати лідеру",
     "verify_recheck_24h": "Потрібна повторна перевірка повернення у CODM (24 години)",
     "verify_recheck_72h": "Потрібна повторна перевірка повернення у CODM (72 години)",
+    "formal_contact_24h": "Офіційне повідомлення не підтверджено через 24 години: зв'язатися з учасником",
+    "formal_contact_72h": "Офіційне повідомлення не підтверджено через 72 години: ескалація",
+    "formal_response_due": "Сім днів від підтвердженого отримання минули: потрібен ручний розгляд",
+    "formal_review_24h": "Формальний розгляд очікує рішення понад 24 години",
+    "formal_review_72h": "Формальний розгляд очікує рішення понад 72 години",
+    "formal_review_escalate_7d": "Формальний розгляд прострочено на 7 днів: ескалація лідеру",
 }
 
 
@@ -49,6 +56,12 @@ def _still_applicable(ctx: dict) -> bool:
                      or ctx["last_contact_at"] < ctx["next_contact_at"]))
     if task.startswith("verify_recheck_"):
         return state == "return_recheck_pending"
+    if task.startswith("formal_contact_"):
+        return state == "formal_notice_pending"
+    if task == "formal_response_due":
+        return state == "formal_waiting_response"
+    if task.startswith("formal_review_"):
+        return state == "formal_review"
     return False
 
 
@@ -66,6 +79,11 @@ async def dispatch_one(bot) -> bool:
         task_type = ctx["task_type"]
         if task_type == "preventive_response_due":
             if not await dao.promote_preventive_recheck(int(ctx["case_id"])):
+                await dao.mark_task_result(task_id)
+                return True
+
+        if task_type == "formal_response_due":
+            if not await formal.escalate_expired_response(int(ctx["case_id"])):
                 await dao.mark_task_result(task_id)
                 return True
 
