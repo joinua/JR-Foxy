@@ -279,6 +279,14 @@ async def settle_delivery(
                 """,
                 (case_id,),
             )
+        if not fallback and state in ("sent", "unreachable"):
+            for hours in (24, 72):
+                await _schedule(
+                    db, case_id, f"formal_contact_{hours}h",
+                    moment + hours * 3600,
+                    key=f"case:{case_id}:formal:contact:{hours}",
+                    now=moment,
+                )
         await db.commit()
 
 
@@ -360,6 +368,22 @@ async def acknowledge(
             """,
             (moment,due,moment,case_id),
         )
+        # A verified out-of-band contact must stop any unsent duplicate DM.
+        await db.execute(
+            """
+            UPDATE clan_formal_notices SET delivery_state='cancelled'
+            WHERE case_id=? AND delivery_state='pending'
+            """,
+            (case_id,),
+        )
+        await db.execute(
+            """
+            UPDATE clan_check_tasks SET status='cancelled',closed_at=?
+            WHERE case_id=? AND status='pending'
+              AND task_type LIKE 'formal_contact_%'
+            """,
+            (moment,case_id),
+        )
         await _schedule(
             db,case_id,"formal_response_due",due,
             key=f"case:{case_id}:formal:response:1",now=moment,
@@ -413,6 +437,17 @@ async def escalate_expired_response(case_id: int, *, now: int | None = None) -> 
             """,
             (moment,case_id,moment),
         )
+        if cur.rowcount:
+            from app.dao.clan_check_admin import _schedule as schedule
+            for name, offset in (
+                ("formal_review_24h", 24*3600),
+                ("formal_review_72h", 72*3600),
+                ("formal_review_escalate_7d", 7*86400),
+            ):
+                await schedule(
+                    db, case_id, name, moment + offset,
+                    key=f"case:{case_id}:formal:{name}", now=moment
+                )
         await db.commit()
         return cur.rowcount==1
 
