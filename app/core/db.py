@@ -307,6 +307,10 @@ async def init_db() -> None:
         from app.dao.clan_check_admin import ensure_schema as ensure_clan_check_admin_schema
 
         await ensure_clan_check_admin_schema(db)
+
+        from app.dao.clan_check_formal import ensure_schema as ensure_clan_check_formal_schema
+
+        await ensure_clan_check_formal_schema(db)
         # Retire the legacy audit exclusions so all current members are checked.
         await db.execute("DROP TABLE IF EXISTS profile_audit_ignored")
         from app.core.config import BOT_OWNER_ID
