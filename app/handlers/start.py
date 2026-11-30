@@ -12,6 +12,16 @@ async def start_handler(message: Message) -> None:
     """Пишемо текст на нажимання кнопки /start"""
 
     parts = (message.text or "").split(maxsplit=1)
+    if len(parts) == 2 and parts[1].strip().startswith("ccformal_"):
+        case_id = parts[1].strip().removeprefix("ccformal_")
+        if case_id.isdecimal() and len(case_id) <= 12:
+            from app.handlers.clan_check_formal import show_own_formal_notice
+
+            await show_own_formal_notice(message, int(case_id))
+        else:
+            await message.answer("Некоректне посилання на офіційне звернення.")
+        return
+
     if len(parts) == 2 and parts[1].strip().startswith("ccreturn_"):
         code = parts[1].strip().removeprefix("ccreturn_")
         if code.isdecimal() and len(code) <= 12:
