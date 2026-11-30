@@ -185,6 +185,40 @@ class ClanCheckAdminDecisionTests(unittest.IsolatedAsyncioTestCase):
             ["done"],
         )
 
+    async def test_same_second_responses_keep_current_reminders(self):
+        future = datetime.now(KYIV_TZ).date() + timedelta(days=5)
+        stamp = int(datetime.combine(future, clock(0), KYIV_TZ).timestamp())
+        timestamp = int(time.time())
+        first = await responses.submit_response(
+            self.check_id, 42, kind="date", proposed_return_at=stamp,
+            now=timestamp,
+        )
+        second = await responses.submit_response(
+            self.check_id, 42, kind="date", proposed_return_at=stamp,
+            now=timestamp,
+        )
+        self.assertEqual(first["id"], second["id"])
+        tasks = await self._tasks(first["id"])
+        self.assertEqual(
+            {item[0] for item in tasks if item[1] == "pending"},
+            {"review_24h", "review_72h"},
+        )
+        self.assertEqual(second["task_epoch"], first["task_epoch"] + 1)
+
+    async def test_same_date_reapproval_requeues_tasks(self):
+        case, stamp = await self._respond_date()
+        await admin.approve_return_date(case["id"], 3, 3)
+        await responses.submit_response(
+            self.check_id, 42, kind="date", proposed_return_at=stamp,
+        )
+        await admin.approve_return_date(case["id"], 3, 3)
+        tasks = await self._tasks(case["id"])
+        self.assertEqual(
+            {item[0] for item in tasks if item[1] == "pending"},
+            {"approved_return_due", "approved_return_followup_24h",
+             "approved_return_followup_72h"},
+        )
+
     async def test_crashed_send_requires_manual_review(self):
         case, _ = await self._respond_date()
         async with aiosqlite.connect(self.path) as conn:
