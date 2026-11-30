@@ -137,7 +137,7 @@ async def ensure_schema(db: aiosqlite.Connection) -> None:
             check_id INTEGER NOT NULL REFERENCES clan_checks(id),
             kind TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending'
-                CHECK(status IN ('pending', 'sending', 'uncertain', 'sent', 'failed')),
+                CHECK(status IN ('pending', 'sending', 'uncertain', 'sent', 'failed', 'skipped')),
             attempt_count INTEGER NOT NULL DEFAULT 0,
             telegram_chat_id INTEGER,
             telegram_message_id INTEGER,
