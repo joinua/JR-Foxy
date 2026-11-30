@@ -49,10 +49,11 @@ async def _schedule(db: aiosqlite.Connection, case_id: int,
     await db.execute(
         """
         INSERT OR IGNORE INTO clan_check_tasks(
-            case_id,task_type,due_at,dedupe_key,created_at
-        ) VALUES(?,?,?,?,?)
+            case_id,task_type,due_at,dedupe_key,created_at,responsible_id
+        ) SELECT ?,?,?,?, ?, responsible_admin_id
+          FROM clan_absence_cases WHERE id=?
         """,
-        (case_id, name, due_at, key, now),
+        (case_id, name, due_at, key, now, case_id),
     )
 
 
@@ -236,7 +237,10 @@ async def confirm_codm_return(
         row = await _load_open(db, case_id)
         if row["state"] not in (
             "return_verification_pending", "return_recheck_pending",
-            "approved_absence",
+            "approved_absence", "preventive_recheck",
+            "formal_notice_pending", "formal_waiting_response",
+            "formal_review", "formal_recheck_required",
+            "formal_warn_awaits_manual_action", "monitoring",
         ):
             raise ClanCheckError("Спочатку потрібне звернення про повернення або дата перевірки.")
         await db.execute(
@@ -379,7 +383,8 @@ async def task_context(task_id: int) -> dict | None:
         cur = await db.execute(
             """
             SELECT t.*,a.user_id,a.state AS case_state,a.closed_at,
-                   a.next_contact_at,a.approved_return_at,a.response_due_at
+                   a.next_contact_at,a.approved_return_at,a.response_due_at,
+                   a.responsible_admin_id
             FROM clan_check_tasks t
             JOIN clan_absence_cases a ON a.id=t.case_id
             WHERE t.id=?
