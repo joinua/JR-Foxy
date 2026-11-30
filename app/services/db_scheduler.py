@@ -26,6 +26,8 @@ from app.dao.clan_check_responses import recover_abandoned_sends
 from app.services.clan_check_notifications import publish_one as publish_clancheck_reminder
 from app.dao.clan_check_admin import recover_abandoned_tasks
 from app.services.clan_check_review import dispatch_one as dispatch_clancheck_deadline
+from app.dao.clan_check_formal import recover_claims as recover_clancheck_formal
+from app.services.clan_check_formal import publish_one as publish_formal_notice
 from app.services.birthday_greetings import TASK as GREETINGS_TASK, run_greetings
 from app.services.birthday_reminders import (
     BIRTHDAY_DAILY_TASK,
@@ -149,6 +151,12 @@ async def run_db_scheduler(bot: Bot, poll_interval: float = 5.0) -> None:
                         "ClanCheck deadline deliveries need manual inspection: %s",
                         stalled_review_tasks,
                     )
+                stale_official = await recover_clancheck_formal()
+                if stale_official:
+                    logger.warning(
+                        "ClanCheck formal notices require manual delivery inspection: %s",
+                        stale_official,
+                    )
                 last_recovery = monotonic_now
 
                 # A periodic job must survive retry exhaustion or legacy missing jobs.
@@ -159,6 +167,7 @@ async def run_db_scheduler(bot: Bot, poll_interval: float = 5.0) -> None:
             # Process at most one safe, idempotently reserved clan notification per tick.
             # Never auto-retry a send whose Telegram outcome is uncertain.
             await publish_clancheck_reminder(bot)
+            await publish_formal_notice(bot)
             await dispatch_clancheck_deadline(bot)
             await ensure_periodic_task(GREETINGS_TASK, int(time.time()))
             tasks = await fetch_due_tasks(limit=30)
