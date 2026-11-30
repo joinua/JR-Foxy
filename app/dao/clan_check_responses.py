@@ -111,7 +111,7 @@ async def settle_outbox(
     outbox_id: int, *, status: str,
     chat_id: int | None = None, message_id: int | None = None,
 ) -> None:
-    if status not in ("sent", "uncertain", "failed"):
+    if status not in ("sent", "uncertain", "failed", "skipped"):
         raise ValueError("Invalid publication result")
     now = int(time.time())
     async with aiosqlite.connect(core_db.DB_PATH) as db:
@@ -131,7 +131,7 @@ async def settle_outbox(
             UPDATE clan_checks SET notification_status=?
             WHERE id=(SELECT check_id FROM clan_check_outbox WHERE id=?)
             """,
-            (status, outbox_id),
+            ("not_needed" if status == "skipped" else status, outbox_id),
         )
         await db.commit()
 
