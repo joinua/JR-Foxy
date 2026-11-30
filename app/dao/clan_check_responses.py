@@ -222,6 +222,13 @@ async def submit_response(
             JOIN clan_check_members m ON m.user_id=a.user_id AND m.check_id=?
             JOIN clan_checks c ON c.id=m.check_id
             WHERE a.user_id=? AND a.closed_at IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM clan_check_members newer
+                  JOIN clan_checks nc ON nc.id=newer.check_id
+                  WHERE newer.user_id=a.user_id AND nc.status='completed'
+                    AND nc.finished_at>c.finished_at
+                    AND newer.game_status!='inactive'
+              )
             ORDER BY a.id DESC LIMIT 1
             """,
             (check_id, user_id),
@@ -314,4 +321,5 @@ async def get_case_for_admin(case_id: int, actor_id: int,
         case = dict(row)
         if actor_level < 3 and case["responsible_admin_id"] != actor_id:
             case["explanation"] = None
+            case["category"] = None
         return case
