@@ -36,6 +36,10 @@ STATE_LABELS = {
     "return_date_pending": "заявлена дата, очікує погодження",
     "reason_pending": "поважна причина, очікує розгляду",
     "return_verification_pending": "повернення очікує перевірки CODM",
+    "return_recheck_pending": "потрібна повторна перевірка CODM",
+    "approved_absence": "погоджена відсутність",
+    "preventive_recheck": "пропущена відповідь: потрібна ручна повторна перевірка",
+    "closed": "підтверджено повернення, справу закрито",
 }
 
 
@@ -358,22 +362,7 @@ async def _admin_callback(query: CallbackQuery, parts: list[str]) -> None:
             return
         await _render_admin_list(query.message, rows, page)
     else:
-        case = await dao.get_case_for_admin(int(parts[2]), query.from_user.id, level)
-        if case is None:
-            await query.answer("Справу не знайдено або доступ заборонено.", show_alert=True)
-            return
-        text = (
-            f"📋 <b>Відсутність #{case['id']}</b>\n"
-            f"👤 <a href=\"tg://user?id={case['user_id']}\">Гравець</a>\n"
-            f"Статус: {escape(STATE_LABELS.get(case['state'], 'на розгляді'))}\n"
-            "⚠️ Потрібна перевірка адміністрації. Автоматичного WARN немає."
-        )
-        if level >= 3 or case["responsible_admin_id"] == query.from_user.id:
-            text += f"\n🛡️ Категорія: {escape(REASON_LABELS.get(case.get('category'), '—'))}"
-            if case.get("explanation"):
-                text += f"\n🔐 Пояснення: {escape(case['explanation'])}"
-        if case["proposed_return_at"]:
-            day = datetime.fromtimestamp(case["proposed_return_at"], KYIV_TZ)
-            text += f"\n📅 Запропоновано: {day:%d.%m.%Y} (ще не погоджено)"
-        await query.message.answer(text, parse_mode="HTML")
+        from app.handlers.clan_check_admin import show_admin_case
+
+        await show_admin_case(query.message, int(parts[2]), level, query.from_user.id)
     await query.answer()
