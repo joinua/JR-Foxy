@@ -39,6 +39,12 @@ STATE_LABELS = {
     "return_recheck_pending": "потрібна повторна перевірка CODM",
     "approved_absence": "погоджена відсутність",
     "preventive_recheck": "пропущена відповідь: потрібна ручна повторна перевірка",
+    "formal_notice_pending": "очікується підтвердження отримання офіційного звернення",
+    "formal_waiting_response": "триває офіційний строк відповіді",
+    "formal_review": "передано на ручний розгляд адміністрації",
+    "formal_recheck_required": "потрібна повторна перевірка CODM",
+    "formal_warn_awaits_manual_action": "потрібне окреме рішення щодо WARN",
+    "monitoring": "залишено під контролем без санкцій",
     "closed": "підтверджено повернення, справу закрито",
 }
 
