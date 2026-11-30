@@ -10,7 +10,7 @@ import logging
 
 from aiogram.exceptions import TelegramForbiddenError
 
-from app.core.config import ADMIN_LOG_CHAT_ID
+from app.core.config import ADMIN_LOG_CHAT_ID, BOT_OWNER_ID
 from app.dao import clan_check_admin as dao
 from app.dao import clan_check_formal as formal
 
@@ -103,13 +103,24 @@ async def dispatch_one(bot) -> bool:
                 )
 
         label = _TASK_LABELS[task_type]
+        assigned = ctx.get("responsible_admin_id")
+        assigned_text = (
+            f'👮 Відповідальний: <a href="tg://user?id={int(assigned)}">адміністратор</a>\n'
+            if assigned is not None else "👮 Відповідальний: ще не призначений\n"
+        )
+        leader_text = (
+            f'🚨 <a href="tg://user?id={BOT_OWNER_ID}">Лідер</a>: потрібне рішення.\n'
+            if task_type=="formal_review_escalate_7d" else ""
+        )
         await bot.send_message(
             ADMIN_LOG_CHAT_ID,
             f"🦊 <b>Контроль активності JR</b>\n"
             f"📋 Справа #{int(ctx['case_id'])}\n"
             f"👤 <a href=\"tg://user?id={int(ctx['user_id'])}\">Учасник клану</a>\n"
             f"🔎 {label}\n"
-            "⚠️ Жодних автоматичних попереджень. Рішення потребує ручної перевірки.\n"
+            + assigned_text
+            + leader_text
+            + "⚠️ Жодних автоматичних попереджень. Рішення потребує ручної перевірки.\n"
             "🔐 Відкрити приватно: /clanresponses",
             parse_mode="HTML",
         )
