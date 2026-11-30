@@ -25,6 +25,7 @@ from app.handlers.birthday_greetings import router as birthday_greetings_router
 from app.handlers.invite import router as invite_router, reconcile_reception_candidates
 from app.handlers.predict import router as predict_router
 from app.handlers.profile import router as profile_router
+from app.handlers.clan_check import router as clan_check_router
 from app.handlers.warnings import router as warnings_router
 from app.handlers.rules_reminder import router as rules_reminder_router
 from app.handlers.talktop import router as talktop_router
@@ -55,6 +56,7 @@ ROUTERS = (
     start_router,
     help_router,
     profile_router,
+    clan_check_router,
     chatid_router,
     ping_router,
     admin_router,
