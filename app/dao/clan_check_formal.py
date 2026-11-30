@@ -187,6 +187,53 @@ async def assign(case_id: int, actor_id: int, actor_level: int,
         return dict(await cur.fetchone())
 
 
+async def defer_unverified_inactivity(
+    case_id: int, actor_id: int, actor_level: int,
+    *, now: int | None = None,
+) -> dict:
+    """No credible >14-day evidence: repeat manual CODM check in 72 hours."""
+    if actor_level < 2:
+        raise ClanCheckError("Повторна перевірка доступна рівням 2–4.")
+    moment = int(time.time()) if now is None else int(now)
+    async with aiosqlite.connect(core_db.DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute(
+            "SELECT * FROM clan_absence_cases WHERE id=? AND closed_at IS NULL",
+            (case_id,),
+        )
+        case = await cur.fetchone()
+        if not case or case["state"] != "preventive_recheck":
+            raise ClanCheckError("Справу вже переведено на інший етап.")
+        cur = await db.execute(
+            """
+            SELECT 1 FROM clan_check_tasks
+            WHERE case_id=? AND task_type='manual_recheck_72h'
+              AND status IN ('pending','sending','uncertain')
+            """,
+            (case_id,),
+        )
+        if await cur.fetchone():
+            raise ClanCheckError("Повторну перевірку вже заплановано.")
+        epoch = int(case["task_epoch"]) + 1
+        await db.execute(
+            """
+            UPDATE clan_absence_cases SET task_epoch=?,updated_at=?,
+                responsible_admin_id=COALESCE(responsible_admin_id,?)
+            WHERE id=?
+            """,
+            (epoch,moment,actor_id,case_id),
+        )
+        await _schedule(
+            db,case_id,"manual_recheck_72h",moment+72*3600,
+            key=f"case:{case_id}:manual-recheck:{epoch}",now=moment,
+        )
+        await _audit(db,case,actor_id,"long_inactivity_not_verified",moment)
+        await db.commit()
+        cur=await db.execute("SELECT * FROM clan_absence_cases WHERE id=?",(case_id,))
+        return dict(await cur.fetchone())
+
+
 async def confirm_long_inactivity(
     case_id: int, actor_id: int, actor_level: int,
     last_seen_at: int, evidence: str, *, now: int | None = None
