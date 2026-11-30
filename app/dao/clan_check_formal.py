@@ -81,6 +81,24 @@ async def notice(case_id: int) -> dict | None:
         return _row(await cur.fetchone())
 
 
+async def own_notice(case_id: int, user_id: int) -> dict | None:
+    """Return only the verified owner's non-confidential formal-notice metadata."""
+    async with aiosqlite.connect(core_db.DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute(
+            """
+            SELECT n.case_id,n.delivery_state,n.acknowledged_at,
+                   n.response_due_at,n.response_received_at,
+                   a.source_check_id,a.state,a.closed_at,a.user_id
+            FROM clan_formal_notices n
+            JOIN clan_absence_cases a ON a.id=n.case_id
+            WHERE n.case_id=? AND a.user_id=?
+            """,
+            (case_id,user_id),
+        )
+        return _row(await cur.fetchone())
+
+
 async def list_notices(*, offset: int = 0, limit: int = 10) -> list[dict]:
     """Candidates for follow-up without reading any confidential explanations."""
     async with aiosqlite.connect(core_db.DB_PATH) as db:
@@ -154,6 +172,13 @@ async def assign(case_id: int, actor_id: int, actor_level: int,
             WHERE id=? AND closed_at IS NULL
             """,
             (assignee_id, moment, case_id),
+        )
+        await db.execute(
+            """
+            UPDATE clan_check_tasks SET responsible_id=?
+            WHERE case_id=? AND status='pending'
+            """,
+            (assignee_id,case_id),
         )
         await _audit(db, case, actor_id, "assignee_changed", moment,
                      f"previous={current if current is not None else 'none'};next={assignee_id}")
@@ -316,6 +341,7 @@ async def acknowledge(
     case_id: int, actor_id: int,
     *, method: str = "member",
     by_admin: bool = False,
+    actor_level: int = 0,
     evidence: str | None = None,
     now: int | None = None,
 ) -> dict:
@@ -324,6 +350,8 @@ async def acknowledge(
     if method not in ("member", "admin_confirmed"):
         raise ClanCheckError("Невідомий спосіб підтвердження.")
     if by_admin:
+        if actor_level < 2:
+            raise ClanCheckError("Фактичний контакт підтверджують рівні 2–4.")
         if method != "admin_confirmed" or not evidence or not 8 <= len(evidence.strip()) <= 220:
             raise ClanCheckError("Потрібен підтверджений контакт (8–220 символів).")
     elif method != "member":
