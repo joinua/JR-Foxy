@@ -453,6 +453,9 @@ async def finish_check(check_id: int, actor_id: int, *, now: int | None = None) 
             (moment, actor_id, notification, check_id),
         )
         if inactive:
+            # The initial invitation and the open episode are committed atomically.
+            from app.dao.clan_check_responses import create_preventive_cases
+            await create_preventive_cases(db, check_id, moment)
             await db.execute(
                 """INSERT OR IGNORE INTO clan_check_outbox
                    (check_id,kind,created_at,updated_at)
