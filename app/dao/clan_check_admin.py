@@ -85,7 +85,8 @@ async def schedule_preventive_response_deadlines(
         (check_id,),
     )
     case_ids = [int(row[0]) for row in await cur.fetchall()]
-    due = now + 7 * DAY
+    # Calendar days preserve Kyiv wall time across DST, unlike 7*86400 seconds.
+    due = int((datetime.fromtimestamp(now, KYIV) + timedelta(days=7)).timestamp())
     for case_id in case_ids:
         await db.execute(
             """
@@ -199,11 +200,14 @@ async def approve_reason(
             """,
             (due, actor_id, actor_id, moment, moment, case_id),
         )
-        for name, offset in (("approved_contact_due", 0),
-                             ("approved_contact_followup_72h", 3 * DAY),
-                             ("approved_contact_escalation_7d", 7 * DAY)):
+        seven_calendar_days = int(
+            (datetime.fromtimestamp(due, KYIV) + timedelta(days=7)).timestamp()
+        )
+        for name, scheduled in (("approved_contact_due", due),
+                                ("approved_contact_followup_72h", due + 3*DAY),
+                                ("approved_contact_escalation_7d", seven_calendar_days)):
             await _schedule(
-                db, case_id, name, due + offset,
+                db, case_id, name, scheduled,
                 key=f"case:{case_id}:contact:{int(row['task_epoch'])+1}:{name}", now=moment,
             )
         await db.execute(
