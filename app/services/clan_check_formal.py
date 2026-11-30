@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from html import escape
 
-from aiogram.exceptions import TelegramForbiddenError
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.core.config import MAIN_CHAT_ID
@@ -58,6 +58,14 @@ async def publish_one(bot) -> bool:
         except TelegramForbiddenError:
             logger.info("ClanCheck official DM blocked, case=%s", case_id)
             await dao.settle_delivery(case_id, "unreachable")
+        except TelegramBadRequest as exc:
+            # Only definite non-delivery errors warrant the privacy-safe fallback.
+            message = str(exc).lower()
+            if "chat not found" in message or "user not found" in message:
+                await dao.settle_delivery(case_id, "unreachable")
+            else:
+                logger.warning("Unknown official DM outcome: case=%s", case_id)
+                await dao.settle_delivery(case_id, "uncertain")
         except Exception:
             logger.exception("Official ClanCheck DM may have been delivered: case=%s", case_id)
             await dao.settle_delivery(case_id, "uncertain")
