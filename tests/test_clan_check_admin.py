@@ -160,6 +160,19 @@ class ClanCheckAdminDecisionTests(unittest.IsolatedAsyncioTestCase):
             "preventive_recheck",
         )
 
+    async def test_seven_calendar_days_preserves_kyiv_wall_time_across_dst(self):
+        from app.dao import clan_check_responses
+
+        message = await responses.claim_outbox()
+        before_change = datetime(2027, 3, 25, 10, 30, tzinfo=KYIV_TZ)
+        with patch.object(clan_check_responses.time, "time", return_value=int(before_change.timestamp())):
+            await responses.settle_outbox(
+                message["id"], status="sent", chat_id=-100, message_id=444
+            )
+        case = await responses.get_own_case(self.check_id, 42)
+        after_change = datetime.fromtimestamp(case["response_due_at"], KYIV_TZ)
+        self.assertEqual(after_change.strftime("%Y-%m-%d %H:%M"), "2027-04-01 10:30")
+
     async def test_admin_keyboard_respects_levels(self):
         case, _ = await self._respond_date()
         low = case_actions_keyboard(case, 2)
