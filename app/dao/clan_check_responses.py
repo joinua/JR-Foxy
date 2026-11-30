@@ -283,6 +283,10 @@ async def submit_response(
             """,
             (check_id, user_id, user_id, row["state"], new_state, moment),
         )
+        from app.dao.clan_check_formal import note_member_response
+
+        # Mark an actual late or timely answer in the formal process atomically.
+        await note_member_response(db, int(row["id"]), moment)
         from app.dao.clan_check_admin import schedule_review_tasks
 
         await schedule_review_tasks(
