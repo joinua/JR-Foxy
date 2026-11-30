@@ -28,6 +28,7 @@ from app.handlers.profile import router as profile_router
 from app.handlers.clan_check import router as clan_check_router
 from app.handlers.clan_check_responses import router as clan_check_responses_router
 from app.handlers.clan_check_admin import router as clan_check_admin_router
+from app.handlers.clan_check_formal import router as clan_check_formal_router
 from app.handlers.warnings import router as warnings_router
 from app.handlers.rules_reminder import router as rules_reminder_router
 from app.handlers.talktop import router as talktop_router
@@ -61,6 +62,7 @@ ROUTERS = (
     clan_check_router,
     clan_check_responses_router,
     clan_check_admin_router,
+    clan_check_formal_router,
     chatid_router,
     ping_router,
     admin_router,
