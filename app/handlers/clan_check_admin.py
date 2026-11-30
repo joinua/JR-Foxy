@@ -61,6 +61,15 @@ def case_actions_keyboard(case: dict, level: int) -> InlineKeyboardMarkup:
             text="🔄 Повернення не підтверджено — перевірити повторно",
             callback_data=f"cca:recheck:{case_id}",
         )])
+    if level >= 2 and state in (
+        "preventive_recheck", "formal_notice_pending",
+        "formal_waiting_response", "formal_review",
+        "formal_recheck_required", "formal_warn_awaits_manual_action", "monitoring",
+    ):
+        rows.append([InlineKeyboardButton(
+            text="📨 Перевірити офіційне звернення",
+            callback_data=f"ccf:case:{case_id}",
+        )])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
