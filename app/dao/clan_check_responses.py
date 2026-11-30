@@ -133,6 +133,16 @@ async def settle_outbox(
             """,
             ("not_needed" if status == "skipped" else status, outbox_id),
         )
+        if status == "sent":
+            from app.dao.clan_check_admin import schedule_preventive_response_deadlines
+
+            cur = await db.execute(
+                "SELECT check_id FROM clan_check_outbox WHERE id=?", (outbox_id,)
+            )
+            linked = await cur.fetchone()
+            await schedule_preventive_response_deadlines(
+                db, int(linked[0]), now=now
+            )
         await db.commit()
 
 
@@ -237,11 +247,21 @@ async def submit_response(
         if (not row or row["check_status"] != "completed"
                 or row["game_status"] != "inactive"):
             raise ClanCheckError("Для цього профілю немає актуальної заявки.")
+        # A fresh answer supersedes pending checkpoints from an older request.
+        await db.execute(
+            """
+            UPDATE clan_check_tasks SET status='cancelled',closed_at=?
+            WHERE case_id=? AND status='pending'
+            """,
+            (moment, row["id"]),
+        )
         cur = await db.execute(
             """
             UPDATE clan_absence_cases SET
                 state=?, category=?, explanation=?,
-                proposed_return_at=?, updated_at=?
+                proposed_return_at=?, approved_return_at=NULL,
+                approved_by=NULL, next_contact_at=NULL,
+                reviewed_by=NULL,reviewed_at=NULL,updated_at=?
             WHERE id=? AND closed_at IS NULL
             """,
             (
@@ -262,6 +282,9 @@ async def submit_response(
             """,
             (check_id, user_id, user_id, row["state"], new_state, moment),
         )
+        from app.dao.clan_check_admin import schedule_review_tasks
+
+        await schedule_review_tasks(db, int(row["id"]), now=moment)
         await db.commit()
         cur = await db.execute(
             "SELECT * FROM clan_absence_cases WHERE id=?", (row["id"],)
