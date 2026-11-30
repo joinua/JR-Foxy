@@ -261,7 +261,8 @@ async def submit_response(
                 state=?, category=?, explanation=?,
                 proposed_return_at=?, approved_return_at=NULL,
                 approved_by=NULL, next_contact_at=NULL,
-                reviewed_by=NULL,reviewed_at=NULL,updated_at=?
+                reviewed_by=NULL,reviewed_at=NULL,updated_at=?,
+                task_epoch=task_epoch+1
             WHERE id=? AND closed_at IS NULL
             """,
             (
@@ -284,7 +285,9 @@ async def submit_response(
         )
         from app.dao.clan_check_admin import schedule_review_tasks
 
-        await schedule_review_tasks(db, int(row["id"]), now=moment)
+        await schedule_review_tasks(
+            db, int(row["id"]), now=moment, epoch=int(row["task_epoch"]) + 1
+        )
         await db.commit()
         cur = await db.execute(
             "SELECT * FROM clan_absence_cases WHERE id=?", (row["id"],)
