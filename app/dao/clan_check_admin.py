@@ -299,40 +299,6 @@ async def request_codm_recheck(
         return dict(await cur.fetchone())
 
 
-async def confirm_contact(
-    case_id: int, actor_id: int, actor_level: int, *, now: int | None = None
-) -> dict:
-    """Contact restored != returned to the game; approval remains unchanged."""
-    if actor_level < 2:
-        raise ClanCheckError("Підтвердження контакту доступне рівням 2–4.")
-    moment = int(time.time()) if now is None else int(now)
-    async with aiosqlite.connect(core_db.DB_PATH) as db:
-        await db.execute("BEGIN IMMEDIATE")
-        row = await _load_open(db, case_id)
-        if row["state"] != "approved_absence" or row["approved_return_at"] is not None:
-            raise ClanCheckError("Справу не переведено в режим погодженої причини.")
-        await _close_pending_tasks(db, case_id, moment)
-        await db.execute(
-            """
-            UPDATE clan_absence_cases
-               SET last_contact_at=?,next_contact_at=NULL,updated_at=?
-            WHERE id=?
-            """,
-            (moment, moment, case_id),
-        )
-        await db.execute(
-            """
-            INSERT INTO clan_check_audit(
-                check_id,user_id,actor_id,action,old_value,new_value,created_at
-            ) VALUES (?,?,?,'contact_restored',?,? ,?)
-            """,
-            (row["source_check_id"], row["user_id"], actor_id, "pending", "confirmed", moment),
-        )
-        await db.commit()
-        cur = await db.execute("SELECT * FROM clan_absence_cases WHERE id=?", (case_id,))
-        return dict(await cur.fetchone())
-
-
 async def promote_preventive_recheck(case_id: int, *, now: int | None = None) -> bool:
     """Seven days without response => administrative recheck, never a formal notice."""
     moment = int(time.time()) if now is None else int(now)
