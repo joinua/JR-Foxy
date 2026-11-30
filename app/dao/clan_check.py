@@ -122,7 +122,7 @@ async def ensure_schema(db: aiosqlite.Connection) -> None:
             check_id INTEGER REFERENCES clan_checks(id),
             task_type TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending'
-                CHECK(status IN ('pending', 'done', 'cancelled')),
+                CHECK(status IN ('pending', 'sending', 'done', 'uncertain', 'cancelled')),
             due_at INTEGER NOT NULL,
             responsible_id INTEGER,
             dedupe_key TEXT NOT NULL UNIQUE,
